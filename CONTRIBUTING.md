@@ -53,8 +53,9 @@ In general, things we find useful when reviewing suggestions are:
 Here are a few common tasks you might use.
 
 ```
-pio run                 # Build the project.
-npm run --target upload # Build and upload the project.
+pio run                      # Build the project.
+npm run -t upload            # Build and upload the project.
+npm run -t upload -t monitor # Build, upload, and monitor the project.
 ```
 
 ## Contributing bug fixes
