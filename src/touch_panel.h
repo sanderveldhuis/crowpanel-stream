@@ -1,6 +1,6 @@
 /**
  * @brief Catches touch events and sends them as JSON messages over the WebSocket
- * @brief Elecrow CrowPanel Advance 10.1" (ESP32-P4) hardware version 1.2 and 1.3
+ * @details Elecrow CrowPanel Advance 10.1" (ESP32-P4) hardware version 1.2 and 1.3
  *
  * @copyright
  * (c) 2027 Sander Veldhuis, All rights reserved.
