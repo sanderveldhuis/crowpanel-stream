@@ -30,6 +30,7 @@
  */
 
 #include "esp_log.h"
+#include "lcd_display.h"
 #include "touch_panel.h"
 
 static const char *TAG = "MAIN";
@@ -39,7 +40,9 @@ void app_main(void)
     ESP_LOGI(TAG, "Application starting");
 
     touch_panel_init();
+    lcd_display_init();
+
     touch_panel_start();
 
-    ESP_LOGI(TAG, "Application running");
+    lcd_display_show_text("Connecting...");
 }

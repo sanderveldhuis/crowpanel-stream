@@ -1,59 +1,14 @@
-# ---------------------------------------------------------------------------
-# Elecrow CrowPanel Advance 10.1" (ESP32-P4 + ESP32-C6, 1024x600 MIPI-DSI)
-# ---------------------------------------------------------------------------
-
 # The board uses an ESP32-P4 engineering revision (v1.x) - IDF 5.5 defaults to >= v3.0
 CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
 CONFIG_ESP32P4_REV_MIN_100=y
 CONFIG_ESP32P4_REV_MAX_FULL=199
 
 # CPU / flash / PSRAM
-CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_360=y
-CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
-CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
-CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_HEX=y
 CONFIG_SPIRAM_SPEED_200M=y
-CONFIG_SPIRAM_USE_MALLOC=y
-# Keep the 64-byte L2 cache line: ESP-Hosted's SDIO DMA buffers are only 64-byte aligned
-CONFIG_CACHE_L2_CACHE_128KB=y
-CONFIG_CACHE_L2_CACHE_LINE_64B=y
 
-# Partition table (Wi-Fi + hosted stack does not fit in the default 1 MB app)
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
-
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
-
-# Keep the MIPI-DSI DMA ISR working while flash cache is disabled
-CONFIG_LCD_DSI_ISR_IRAM_SAFE=y
-
-# ---------------------------------------------------------------------------
-# Wi-Fi through the on-board ESP32-C6 (ESP-Hosted over SDIO, slot 1)
-# CLK=18 CMD=19 D0=17 D1=16 D2=15 D3=14 (board V1.1+; V1.0 used D0=14 D1=15),
-# C6 reset (EN) = GPIO32 active high. main.c also sets these pins at runtime.
-# ---------------------------------------------------------------------------
-CONFIG_ESP_HOSTED_ENABLED=y
-CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE=y
-CONFIG_ESP_HOSTED_P4_DEV_BOARD_NONE=y
-CONFIG_SLAVE_IDF_TARGET_ESP32C6=y
-CONFIG_ESP_HOSTED_SDIO_SLOT_1=y
-CONFIG_ESP_HOSTED_SDIO_1_BIT_BUS=y
-CONFIG_ESP_HOSTED_SDIO_CLOCK_FREQ_KHZ=40000
-CONFIG_ESP_HOSTED_PRIV_SDIO_PIN_CLK_SLOT_1=18
-CONFIG_ESP_HOSTED_PRIV_SDIO_PIN_CMD_SLOT_1=19
-CONFIG_ESP_HOSTED_PRIV_SDIO_PIN_D0_SLOT_1=17
-CONFIG_ESP_HOSTED_PRIV_SDIO_PIN_D1_1BIT_BUS_SLOT_1=16
-CONFIG_ESP_HOSTED_SDIO_GPIO_RESET_SLAVE=32
-CONFIG_ESP_HOSTED_SDIO_RESET_ACTIVE_HIGH=y
-CONFIG_ESP_HOSTED_SDIO_RESET_DELAY_MS=1500
-CONFIG_ESP_HOSTED_SLAVE_RESET_ON_EVERY_HOST_BOOTUP=y
-
-# ---------------------------------------------------------------------------
-# Network throughput for streaming JPEG frames
-# ---------------------------------------------------------------------------
-CONFIG_LWIP_TCP_WND_DEFAULT=65535
-CONFIG_LWIP_TCP_SND_BUF_DEFAULT=32768
-CONFIG_LWIP_TCP_RECVMBOX_SIZE=64
-CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=64
-CONFIG_LWIP_TCP_SACK_OUT=y
+# LVGL
+CONFIG_LV_COLOR_DEPTH_16=y
+CONFIG_LV_USE_CANVAS=y
+CONFIG_LV_FONT_MONTSERRAT_14=y
