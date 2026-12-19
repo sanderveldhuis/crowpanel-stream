@@ -32,6 +32,8 @@
 #include "esp_log.h"
 #include "lcd_display.h"
 #include "touch_panel.h"
+#include "websocket.h"
+#include "wifi.h"
 
 static const char *TAG = "MAIN";
 
@@ -39,10 +41,14 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "Application starting");
 
+    // Initialize display
     touch_panel_init();
     lcd_display_init();
 
-    touch_panel_start();
+    // Initialize network and websocket
+    websocket_init();
+    wifi_init();
 
-    lcd_display_show_text("Connecting...");
+    // Enable touch
+    touch_panel_start();
 }

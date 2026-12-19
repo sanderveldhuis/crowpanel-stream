@@ -207,14 +207,14 @@ void lcd_display_show_text(const char *text)
     lv_obj_set_style_bg_color(screen, lv_color_make(0x00, 0x00, 0x00), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
 
-    // Construct the label
-    lv_obj_t *label = lv_label_create(screen);
-    if (label == NULL)
+    // Construct the label and delete the old one if it exists
+    static lv_obj_t *label = NULL;
+    if (label != NULL)
     {
-        ESP_LOGE(TAG, "Create LVGL label failed");
-        lvgl_port_unlock();
-        return;
+        lv_obj_delete(label);
     }
+    label = lv_label_create(screen);
+    ESP_ERROR_CHECK(label != NULL ? ESP_OK : ESP_FAIL);
     lv_label_set_text(label, text);
 
     // Construct style
