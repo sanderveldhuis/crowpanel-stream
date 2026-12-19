@@ -71,7 +71,6 @@ void wifi_init(void)
     esp_netif_create_default_wifi_sta();
 
     // Workaround: PlatformIO's linker drops the default settings so we overwrite it here
-    // TODO: Move to sdconfig?
     struct esp_hosted_sdio_config hosted_config = INIT_DEFAULT_HOST_SDIO_CONFIG();
     hosted_config.pin_d0.pin = 17;    // Instead of default 14
     hosted_config.pin_d1.pin = 16;    // Instead of default 15
