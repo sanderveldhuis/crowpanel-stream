@@ -42,6 +42,7 @@ void app_main(void)
     ESP_LOGI(TAG, "Application starting");
 
     // Initialize display
+    // Touch first because the GT911 reset pulse (GPIO40) also resets the LCD controller on this panel
     touch_panel_init();
     lcd_display_init();
 

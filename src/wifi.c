@@ -99,8 +99,7 @@ void wifi_init(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
-    // TODO: do we need this?
-    // esp_wifi_set_ps(WIFI_PS_NONE); // lowest latency for streaming*/
+    esp_wifi_set_ps(WIFI_PS_NONE); // Lowest latency for streaming
 
     ESP_LOGI(TAG, "Wi-Fi initialized");
 }
@@ -120,7 +119,9 @@ static void _wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t 
     }
     else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED)
     {
+        // Stop the WebSocket connection once Wi-Fi is disconnected
         websocket_stop();
+
         ESP_LOGI(TAG, "Connecting Wi-Fi (%d)", retry_count);
         snprintf(buf, 64, "Connecting Wi-Fi (%d)", retry_count);
         lcd_display_show_text(buf);

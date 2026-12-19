@@ -98,10 +98,22 @@ void websocket_stop(void)
 
 void websocket_send(const char *message, int length)
 {
+    static uint8_t fail_count = 0;
     if (started && client_handle != NULL && esp_websocket_client_is_connected(client_handle))
     {
         int result = esp_websocket_client_send_text(client_handle, message, length, pdMS_TO_TICKS(500));
         ESP_LOGI(TAG, "WebSocket sent message: %s len: %d result: %d", message, length, result);
+
+        // TODO: Workaround for occasional send failures, to be analysed further
+        if (result < 0)
+        {
+            fail_count++;
+            ESP_ERROR_CHECK(fail_count < 5 ? ESP_OK : ESP_FAIL);
+        }
+        else
+        {
+            fail_count = 0;
+        }
     }
 }
 
