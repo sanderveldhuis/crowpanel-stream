@@ -35,6 +35,7 @@
 #include "esp_event_base.h"
 #include "esp_log.h"
 #include "esp_websocket_client.h"
+#include "freertos/projdefs.h"
 #include "lcd_display.h"
 #include "websocket.h"
 
@@ -96,6 +97,15 @@ void websocket_stop(void)
     started = false;
 
     ESP_LOGI(TAG, "WebSocket stopped");
+}
+
+void websocket_send(const char *message, int length)
+{
+    if (started && client_handle != NULL && esp_websocket_client_is_connected(client_handle))
+    {
+        int result = esp_websocket_client_send_text(client_handle, message, length, pdMS_TO_TICKS(500));
+        ESP_LOGI(TAG, "WebSocket sent message: %s len: %d result: %d", message, length, result);
+    }
 }
 
 static void _websocket_event_handler(void *handler_args, esp_event_base_t event_base, int32_t event_id, void *event_data)

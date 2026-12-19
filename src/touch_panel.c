@@ -46,6 +46,7 @@
 #include "hal/i2c_types.h"
 #include "soc/clk_tree_defs.h"
 #include "touch_panel.h"
+#include "websocket.h"
 
 #define TOUCH_PANEL_PIN_I2C_SDA 45 // Touch panel I2C data pin
 #define TOUCH_PANEL_PIN_I2C_SCL 46 // Touch panel I2C clock pin
@@ -122,7 +123,7 @@ static void _touch_panel_task(void *arg)
     esp_lcd_touch_point_data_t point = {0};
     uint8_t count = 0;
     bool was_pressed = false;
-    char msg[64];
+    char message[64];
     (void)arg;
 
     while (1)
@@ -143,13 +144,9 @@ static void _touch_panel_task(void *arg)
                     unsigned x = point.x < TOUCH_PANEL_RES_H ? point.x : TOUCH_PANEL_RES_H - 1;
                     unsigned y = point.y < TOUCH_PANEL_RES_V ? point.y : TOUCH_PANEL_RES_V - 1;
 
-                    // TODO: send the click event
-                    // if (esp_websocket_client_is_connected(ws_client))
-                    //{
-                    int len = snprintf(msg, sizeof(msg), "{\"type\":\"click\",\"x\":%u,\"y\":%u}", x, y);
-                    // esp_websocket_client_send_text(ws_client, msg, len, pdMS_TO_TICKS(1000));
-                    ESP_LOGI(TAG, "Touch panel message: %s len: %d", msg, len);
-                    //}
+                    // Send the click event
+                    int length = snprintf(message, 64, "{\"type\":\"click\",\"x\":%u,\"y\":%u}", x, y);
+                    websocket_send(message, length);
                 }
                 was_pressed = pressed;
             }

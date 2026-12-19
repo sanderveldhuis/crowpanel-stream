@@ -46,3 +46,11 @@ void websocket_start(void);
  * @details Aborts on failure
  */
 void websocket_stop(void);
+
+/**
+ * @brief Send a message over the WebSocket connection
+ *
+ * @param message The message to send
+ * @param length The length of the message
+ */
+void websocket_send(const char *message, int length);
