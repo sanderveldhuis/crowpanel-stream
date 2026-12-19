@@ -9,6 +9,22 @@ WebSocket stream to show received JPEG frames and sending touch events for the C
 
 ---
 
+## Configure
+
+Open the project configuration menu.
+
+```shell
+pio run -t menuconfig
+```
+
+In the `CrowPanel Stream config` menu:
+
+  * Set `Wi-Fi SSID`
+  * Set `Wi-Fi Password`
+  * Set `WebSocket server URI`
+
+---
+
 ## Build and Upload
 
 Build and upload.

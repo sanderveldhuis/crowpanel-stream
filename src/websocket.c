@@ -39,9 +39,6 @@
 #include "lcd_display.h"
 #include "websocket.h"
 
-// TODO: move to configuration via `pio run -t menuconfig`
-#define WEBSOCKET_SERVER_URI "ws://192.168.0.249:13004" // The WebSocket server URI, local network only
-
 static void _websocket_event_handler(void *handler_args, esp_event_base_t event_base, int32_t event_id, void *event_data);
 
 static esp_websocket_client_handle_t client_handle = NULL;
@@ -55,7 +52,7 @@ void websocket_init(void)
 
     // Initialize WebSocket
     esp_websocket_client_config_t client_config = {
-        .uri = WEBSOCKET_SERVER_URI,
+        .uri = CONFIG_CROWPANEL_WEBSOCKET_URI,
         .buffer_size = 32768,
         .task_stack = 6144,
         .reconnect_timeout_ms = 3000,

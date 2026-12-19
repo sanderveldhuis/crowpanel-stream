@@ -1,0 +1,17 @@
+menu "CrowPanel Stream config"
+    config CROWPANEL_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "myssid"
+        help
+            Wi-Fi SSID (network name) to connect to.
+    config CROWPANEL_WIFI_PASSWORD
+        string "Wi-Fi Password"
+        default "mypassword"
+        help
+            Wi-Fi password (WPA or WPA2) to use.
+    config CROWPANEL_WEBSOCKET_URI
+        string "WebSocket server URI"
+        default "ws://192.168.0.100:8080"
+        help
+            The WebSocket server URI (local network).
+endmenu

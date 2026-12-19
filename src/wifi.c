@@ -48,10 +48,6 @@
 #include "websocket.h"
 #include "wifi.h"
 
-// TODO: move to configuration via `pio run -t menuconfig`
-#define WIFI_SSID "ssid"     // The Wi-Fi SSID
-#define WIFI_PASS "password" // The Wi-Fi password
-
 static void _wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data);
 
 static const char *TAG = "WIFI";
@@ -97,8 +93,8 @@ void wifi_init(void)
     // Initialize station interface for Wi-Fi
     wifi_config_t wifi_config = {
         .sta = {
-            .ssid = WIFI_SSID,
-            .password = WIFI_PASS,
+            .ssid = CONFIG_CROWPANEL_WIFI_SSID,
+            .password = CONFIG_CROWPANEL_WIFI_PASSWORD,
         },
     };
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
