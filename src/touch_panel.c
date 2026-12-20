@@ -45,15 +45,9 @@
 #include "freertos/task.h"
 #include "hal/i2c_types.h"
 #include "soc/clk_tree_defs.h"
+#include "soc/gpio_num.h"
 #include "touch_panel.h"
 #include "websocket.h"
-
-#define TOUCH_PANEL_PIN_I2C_SDA 45 // Touch panel I2C data pin
-#define TOUCH_PANEL_PIN_I2C_SCL 46 // Touch panel I2C clock pin
-#define TOUCH_PANEL_PIN_RST 40     // Touch panel reset pin
-#define TOUCH_PANEL_PIN_INT 42     // Touch panel interrupt pin
-#define TOUCH_PANEL_RES_H 1024     // Touch panel horizontal resolution
-#define TOUCH_PANEL_RES_V 600      // Touch panel vertical resolution
 
 static void _touch_panel_task(void *arg);
 
@@ -68,8 +62,8 @@ void touch_panel_init(void)
     i2c_master_bus_handle_t i2c_bus_handle = NULL;
     i2c_master_bus_config_t i2c_bus_config = {
         .i2c_port = I2C_NUM_0,
-        .sda_io_num = TOUCH_PANEL_PIN_I2C_SDA,
-        .scl_io_num = TOUCH_PANEL_PIN_I2C_SCL,
+        .sda_io_num = GPIO_NUM_45,
+        .scl_io_num = GPIO_NUM_46,
         .clk_source = I2C_CLK_SRC_DEFAULT,
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true,
@@ -82,10 +76,10 @@ void touch_panel_init(void)
 
     // GT911 bounds and reset/interrupt levels
     esp_lcd_touch_config_t tp_config = {
-        .x_max = TOUCH_PANEL_RES_H,
-        .y_max = TOUCH_PANEL_RES_V,
-        .rst_gpio_num = TOUCH_PANEL_PIN_RST,
-        .int_gpio_num = TOUCH_PANEL_PIN_INT,
+        .x_max = 1024, // Horizontal resolution
+        .y_max = 600,  // Vertical resolution
+        .rst_gpio_num = GPIO_NUM_40,
+        .int_gpio_num = GPIO_NUM_42,
         .levels = {
             .reset = 0,
             .interrupt = 0,
@@ -121,9 +115,11 @@ void touch_panel_start(void)
 static void _touch_panel_task(void *arg)
 {
     esp_lcd_touch_point_data_t point = {0};
-    uint8_t count = 0;
+    uint8_t point_count = 0;
     bool was_pressed = false;
-    char message[64];
+    char message[34];
+
+    // Unused parameters
     (void)arg;
 
     while (1)
@@ -135,17 +131,18 @@ static void _touch_panel_task(void *arg)
             vTaskDelay(pdMS_TO_TICKS(10));
 
             // Get the touch data from the driver
-            if (esp_lcd_touch_get_data(tp_handle, &point, &count, 1) == ESP_OK)
+            if (esp_lcd_touch_get_data(tp_handle, &point, &point_count, 1) == ESP_OK)
             {
                 // Detect new press events
-                bool pressed = count > 0;
+                bool pressed = point_count > 0;
                 if (pressed && !was_pressed)
                 {
-                    unsigned x = point.x < TOUCH_PANEL_RES_H ? point.x : TOUCH_PANEL_RES_H - 1;
-                    unsigned y = point.y < TOUCH_PANEL_RES_V ? point.y : TOUCH_PANEL_RES_V - 1;
+                    // Clamp the touch coordinates to the panel resolution
+                    uint16_t x = point.x < 1024 ? point.x : 1023;
+                    uint16_t y = point.y < 600 ? point.y : 599;
 
                     // Send the click event
-                    int length = snprintf(message, 64, "{\"type\":\"click\",\"x\":%u,\"y\":%u}", x, y);
+                    int length = snprintf(message, 34, "{\"type\":\"click\",\"x\":%u,\"y\":%u}", x, y);
                     websocket_send(message, length);
                 }
                 was_pressed = pressed;
