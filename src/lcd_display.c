@@ -29,7 +29,10 @@
  * in whole or in part.
  */
 
+#include <stddef.h>
 #include "driver/gpio.h"
+#include "driver/jpeg_decode.h"
+#include "driver/jpeg_types.h"
 #include "driver/ledc.h"
 #include "esp_err.h"
 #include "esp_lcd_ek79007.h"
@@ -46,7 +49,8 @@
 #include "lvgl.h"
 #include "soc/clk_tree_defs.h"
 
-#define LCD_DISPLAY_BACKLIGHT_PIN 31 // LCD display backlight pin
+#define LCD_DISPLAY_BACKLIGHT_PIN 31             // LCD display backlight pin
+#define JPEG_DECODE_BUFFER_SIZE (1024 * 608 * 2) // 1024x600 rounded up to a 16-line MCU (YUV420) with 2 bytes per pixel
 
 static const char *TAG = "LCD_DISPLAY";
 
@@ -56,7 +60,10 @@ static esp_lcd_dsi_bus_handle_t dsi_handle = NULL;
 static esp_lcd_panel_io_handle_t dbi_handle = NULL;
 static esp_lcd_panel_handle_t panel_handle = NULL;
 static lv_display_t *lvgl_display = NULL;
+static jpeg_decoder_handle_t decoder_handle = NULL;
+static uint8_t *decoder_buffer = NULL;
 static lv_obj_t *label = NULL;
+static lv_obj_t *image = NULL;
 
 void lcd_display_init(void)
 {
@@ -189,6 +196,21 @@ void lcd_display_init(void)
     // Enable backlight, only after MIPI DSI panel is initialized
     lcd_display_set_backlight(100);
 
+    // Initialize JPEG decoder
+    jpeg_decode_engine_cfg_t decoder_config = {
+        .intr_priority = 0,
+        .timeout_ms = 50,
+    };
+    ESP_ERROR_CHECK(jpeg_new_decoder_engine(&decoder_config, &decoder_handle));
+
+    // Allocate 16-byte aligned PSRAM buffer for RGB565 output
+    jpeg_decode_memory_alloc_cfg_t memory_config = {
+        .buffer_direction = JPEG_DEC_ALLOC_OUTPUT_BUFFER,
+    };
+    size_t allocated = 0;
+    decoder_buffer = (uint8_t *)jpeg_alloc_decoder_mem(JPEG_DECODE_BUFFER_SIZE, &memory_config, &allocated);
+    ESP_ERROR_CHECK(decoder_buffer != NULL ? ESP_OK : ESP_FAIL);
+
     ESP_LOGI(TAG, "LCD display initialized");
 }
 
@@ -205,11 +227,15 @@ void lcd_display_show_text(const char *text)
     // Acquire the LVGL lock before touching any LVGL object
     ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
 
-    // Construct the label and delete the old one if it exists
+    // Construct the label and delete old objects if it exists
     lv_obj_t *screen = lv_screen_active();
     if (label != NULL)
     {
         lv_obj_delete(label);
+    }
+    if (image != NULL)
+    {
+        lv_obj_delete(image);
     }
     label = lv_label_create(screen);
     ESP_ERROR_CHECK(label != NULL ? ESP_OK : ESP_FAIL);
@@ -225,6 +251,58 @@ void lcd_display_show_text(const char *text)
 
     // Center the label on the screen
     lv_obj_center(label);
+
+    // Release the lock so the LVGL task can render the frame
+    lvgl_port_unlock();
+}
+
+void lcd_display_show_jpeg(const uint8_t *jpeg_buffer, uint32_t jpeg_size)
+{
+    // Get image dimensions from the JPEG header automatically
+    jpeg_decode_picture_info_t jpeg_info;
+    ESP_ERROR_CHECK(jpeg_decoder_get_info(jpeg_buffer, jpeg_size, &jpeg_info));
+
+    // Decode into rgb_buf using hardware
+    jpeg_decode_cfg_t decode_config = {
+        .output_format = JPEG_DECODE_OUT_FORMAT_RGB565,
+        .rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_RGB,
+    };
+    uint32_t data_size = 0;
+    ESP_ERROR_CHECK(jpeg_decoder_process(decoder_handle, &decode_config, jpeg_buffer, jpeg_size, decoder_buffer, JPEG_DECODE_BUFFER_SIZE, &data_size));
+
+    // Acquire the LVGL lock before touching any LVGL object
+    ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
+
+    // Construct the image and delete old objects if it exists
+    lv_obj_t *screen = lv_screen_active();
+    if (label != NULL)
+    {
+        lv_obj_delete(label);
+    }
+    if (image != NULL)
+    {
+        lv_obj_delete(image);
+    }
+    image = lv_image_create(screen);
+    ESP_ERROR_CHECK(image != NULL ? ESP_OK : ESP_FAIL);
+
+    // Construct image descriptor
+    static lv_image_dsc_t jpeg_descriptor;
+    memset(&jpeg_descriptor, 0, sizeof(lv_image_dsc_t));
+    jpeg_descriptor.header.magic = LV_IMAGE_HEADER_MAGIC;
+    jpeg_descriptor.header.cf = LV_COLOR_FORMAT_RGB565;
+    jpeg_descriptor.header.w = jpeg_info.width;
+    jpeg_descriptor.header.h = jpeg_info.height;
+    jpeg_descriptor.header.stride = jpeg_info.width * 2;
+    jpeg_descriptor.data_size = data_size;
+    jpeg_descriptor.data = decoder_buffer;
+    lv_image_set_src(image, &jpeg_descriptor);
+
+    // Force redraw even if the image pointer didn't change
+    lv_obj_invalidate(image);
+
+    // Center the image on the screen
+    lv_obj_center(image);
 
     // Release the lock so the LVGL task can render the frame
     lvgl_port_unlock();

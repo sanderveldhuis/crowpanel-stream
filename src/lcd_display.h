@@ -51,3 +51,11 @@ void lcd_display_set_backlight(uint8_t percent);
  * @param[in] text The text to display
  */
 void lcd_display_show_text(const char *text);
+
+/**
+ * @brief Display a JPEG image on the screen
+ *
+ * @param[in] jpeg_buffer Pointer to the JPEG image buffer
+ * @param[in] jpeg_size Size of the JPEG image buffer
+ */
+void lcd_display_show_jpeg(const uint8_t *jpeg_buffer, uint32_t jpeg_size);
