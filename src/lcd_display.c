@@ -119,7 +119,6 @@ void lcd_display_init(void)
     ESP_ERROR_CHECK(esp_lcd_new_panel_io_dbi(dsi_handle, &dbi_config, &dbi_handle));
 
     // DPI video timing
-    // TODO: change to LCD_COLOR_PIXEL_FORMAT_RGB888 (24 bits) for JPEG?
     esp_lcd_dpi_panel_config_t dpi_config = EK79007_1024_600_PANEL_60HZ_CONFIG(LCD_COLOR_PIXEL_FORMAT_RGB565);
     dpi_config.dpi_clock_freq_mhz = 51;
     dpi_config.video_timing.hsync_pulse_width = 70;
@@ -154,12 +153,12 @@ void lcd_display_init(void)
         .io_handle = dbi_handle,
         .panel_handle = panel_handle,
         .control_handle = panel_handle,
-        .buffer_size = (1024 * 600 * ((16 + 7) / 8)), // TODO: change 16 bits to 24 bits for JPEG?
+        .buffer_size = (1024 * 600 * ((16 + 7) / 8)),
         .double_buffer = true,
         .hres = 1024,
         .vres = 600,
         .monochrome = false,
-        .color_format = LV_COLOR_FORMAT_RGB565, // TODO: change 16 bits to 24 bits for JPEG?
+        .color_format = LV_COLOR_FORMAT_RGB565,
         .rotation = {
             .swap_xy = false,
             .mirror_x = false,
