@@ -110,7 +110,9 @@ void websocket_send(const char *message, int length)
         int result = esp_websocket_client_send_text(client_handle, message, length, pdMS_TO_TICKS(500));
         ESP_LOGI(TAG, "WebSocket sent message: %s len: %d result: %d", message, length, result);
 
-        // TODO: Workaround for occasional send failures, to be analysed further
+        // Workaround for occasional send failures probably encountered when the power supply is not sufficient
+        // causing timing issues with the external ESP32C6 module. This will retry sending up to 5 times before
+        // aborting, after the reboot the system will most likely work correctly.
         if (result < 0)
         {
             fail_count++;
