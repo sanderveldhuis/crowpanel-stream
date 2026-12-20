@@ -133,6 +133,7 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
         retry_count = 0;
         break;
     }
+    case WEBSOCKET_EVENT_CLOSED:
     case WEBSOCKET_EVENT_DISCONNECTED:
     {
         ESP_LOGI(TAG, "Connecting WebSocket (%d)", retry_count);
