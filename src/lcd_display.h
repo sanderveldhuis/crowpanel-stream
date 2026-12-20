@@ -29,6 +29,8 @@
  * in whole or in part.
  */
 
+#include <stdint.h>
+
 /**
  * @brief Initialize backlight, MIPI DSI panel, and LVGL layer
  * @details Aborts on failure
@@ -44,7 +46,7 @@ void lcd_display_init(void);
 void lcd_display_set_backlight(uint8_t percent);
 
 /**
- * @brief Draw the specified text on the screen
+ * @brief Display a text string on the screen
  *
  * @param[in] text The text to display
  */

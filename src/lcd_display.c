@@ -54,8 +54,9 @@ static esp_ldo_channel_handle_t ldo_3_handle = NULL;
 static esp_ldo_channel_handle_t ldo_4_handle = NULL;
 static esp_lcd_dsi_bus_handle_t dsi_handle = NULL;
 static esp_lcd_panel_io_handle_t dbi_handle = NULL;
-static esp_lcd_panel_handle_t panel_handle = NULL; // Non static because it is shared with the LVGL port layer
+static esp_lcd_panel_handle_t panel_handle = NULL;
 static lv_display_t *lvgl_display = NULL;
+static lv_obj_t *label = NULL;
 
 void lcd_display_init(void)
 {
@@ -174,14 +175,16 @@ void lcd_display_init(void)
     lvgl_display = lvgl_port_add_disp_dsi(&display_config, &lvgl_dsi_config);
     ESP_ERROR_CHECK(lvgl_display != NULL ? ESP_OK : ESP_FAIL);
 
-    // TODO: Can the direct frame buffer access be used next to LVGL for textual rendering?
-    // ESP_ERROR_CHECK(esp_lcd_dpi_panel_get_frame_buffer(panel_handle, 1, &frame_buffers[0]));
-    /*esp_lcd_dpi_panel_event_callbacks_t cbs = {
-        .on_color_trans_done = on_color_trans_done,
-        .on_frame_buf_complete = on_frame_buf_complete,
-    };
-    ESP_ERROR_CHECK(esp_lcd_dpi_panel_register_event_callbacks(panel_handle, &cbs, NULL));
-    console_init();*/
+    // Acquire the LVGL lock before touching any LVGL object
+    ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
+
+    // Set background and opacity
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_set_style_bg_color(screen, lv_color_make(0x00, 0x00, 0x00), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
+
+    // Release the lock so the LVGL task can render the background
+    lvgl_port_unlock();
 
     // Enable backlight, only after MIPI DSI panel is initialized
     lcd_display_set_backlight(100);
@@ -202,13 +205,8 @@ void lcd_display_show_text(const char *text)
     // Acquire the LVGL lock before touching any LVGL object
     ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
 
-    // Set background and opacity
-    lv_obj_t *screen = lv_screen_active();
-    lv_obj_set_style_bg_color(screen, lv_color_make(0x00, 0x00, 0x00), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
-
     // Construct the label and delete the old one if it exists
-    static lv_obj_t *label = NULL;
+    lv_obj_t *screen = lv_screen_active();
     if (label != NULL)
     {
         lv_obj_delete(label);
