@@ -29,15 +29,20 @@
  * in whole or in part.
  */
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "esp_cache.h"
 #include "esp_err.h"
 #include "esp_event_base.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_websocket_client.h"
 #include "freertos/projdefs.h"
 #include "lcd_display.h"
 #include "websocket.h"
+
+#define MAX_JPEG_SIZE (512 * 1024)
 
 static void _websocket_event_handler(void *handler_args, esp_event_base_t event_base, int32_t event_id, void *event_data);
 
@@ -57,6 +62,7 @@ void websocket_init(void)
         .task_stack = 6144,
         .reconnect_timeout_ms = 3000,
         .network_timeout_ms = 10000,
+        .enable_close_reconnect = true,
     };
     client_handle = esp_websocket_client_init(&client_config);
     ESP_ERROR_CHECK(client_handle != NULL ? ESP_OK : ESP_FAIL);
@@ -119,11 +125,28 @@ void websocket_send(const char *message, int length)
 
 static void _websocket_event_handler(void *handler_args, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
+    // Connection variables
     static int retry_count = 0;
     static char buf[64];
+    // Reception variables
+    static bool rx_active = false;
+    static bool rx_overflow = false;
+    static size_t rx_length = 0;
+    static uint8_t *rx_buffer = NULL;
+    static uint32_t rx_offset = 0;
+    // Unused parameters
     (void)handler_args;
     (void)event_base;
 
+    // Initially allocate the receive buffer if not already allocated
+    if (rx_buffer == NULL)
+    {
+        // Two receive buffers because we may need to switch buffers when one is full
+        rx_buffer = (uint8_t *)heap_caps_malloc(MAX_JPEG_SIZE * 2, MALLOC_CAP_SPIRAM);
+        ESP_ERROR_CHECK(rx_buffer != NULL ? ESP_OK : ESP_FAIL);
+    }
+
+    // Handle the event
     switch (event_id)
     {
     case WEBSOCKET_EVENT_CONNECTED:
@@ -144,8 +167,56 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
     }
     case WEBSOCKET_EVENT_DATA:
     {
-        // esp_websocket_event_data_t *data = (esp_websocket_event_data_t *)event_data;
-        // TODO: implement handling of WebSocket data
+        esp_websocket_event_data_t *data = (esp_websocket_event_data_t *)event_data;
+        bool new_message = data->op_code == 0x02 && data->payload_offset == 0;
+        bool continuation = data->op_code == 0x00 && rx_active;
+
+        // Ignore text messages, ping/pong, and close frames
+        if (!(data->op_code == 0x02 || continuation))
+        {
+            break;
+        }
+        // Start of a new message reception
+        if (new_message)
+        {
+            rx_active = true;
+            rx_overflow = false;
+            rx_length = 0;
+        }
+        // Stop processing if no active reception is ongoing
+        if (!rx_active)
+        {
+            break;
+        }
+        if (rx_length + data->data_len <= MAX_JPEG_SIZE)
+        {
+            memcpy(&rx_buffer[rx_offset + rx_length], data->data_ptr, data->data_len);
+            rx_length += data->data_len;
+        }
+        else
+        {
+            rx_overflow = true;
+        }
+
+        // Handle frame completion
+        bool frame_complete = (data->payload_offset + data->data_len >= data->payload_len) && data->fin;
+        if (frame_complete)
+        {
+            rx_active = false;
+            if (rx_overflow)
+            {
+                ESP_LOGE(TAG, "Frame of %d bytes larger than %d", data->payload_len, MAX_JPEG_SIZE);
+            }
+            else
+            {
+                // Write the frame back to PSRAM from this core: the JPEG decoder reads it by DMA, and
+                // dirty lines in this core's cache are not flushed by the render task on the other core.
+                esp_cache_msync(&rx_buffer[rx_offset], rx_length, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+                uint32_t jpeg_offset = rx_offset;
+                rx_offset = rx_offset == 0 ? MAX_JPEG_SIZE : 0;
+                lcd_display_show_jpeg(&rx_buffer[jpeg_offset], rx_length);
+            }
+        }
         break;
     }
     break;
