@@ -62,6 +62,7 @@ static esp_lcd_panel_handle_t panel_handle = NULL;
 static lv_display_t *lvgl_display = NULL;
 static jpeg_decoder_handle_t decoder_handle = NULL;
 static uint8_t *decoder_buffer = NULL;
+static lv_style_t label_style;
 static lv_obj_t *label = NULL;
 static lv_obj_t *image = NULL;
 
@@ -185,11 +186,30 @@ void lcd_display_init(void)
 
     // Acquire the LVGL lock before touching any LVGL object
     ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
+    lv_obj_t *screen = lv_screen_active();
 
     // Set background and opacity
-    lv_obj_t *screen = lv_screen_active();
     lv_obj_set_style_bg_color(screen, lv_color_make(0, 0, 0), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
+
+    // Construct label style
+    lv_style_init(&label_style);
+    lv_style_set_text_font(&label_style, &lv_font_montserrat_14);
+    lv_style_set_text_color(&label_style, lv_color_make(255, 255, 255));
+    lv_style_set_bg_opa(&label_style, LV_OPA_TRANSP);
+
+    // Construct label
+    label = lv_label_create(screen);
+    ESP_ERROR_CHECK(label != NULL ? ESP_OK : ESP_FAIL);
+    lv_obj_add_style(label, &label_style, LV_PART_MAIN);
+    lv_obj_center(label);
+    lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+
+    // Construct image
+    image = lv_image_create(screen);
+    ESP_ERROR_CHECK(image != NULL ? ESP_OK : ESP_FAIL);
+    lv_obj_center(image);
+    lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
 
     // Release the lock so the LVGL task can render the background
     lvgl_port_unlock();
@@ -228,29 +248,10 @@ void lcd_display_show_text(const char *text)
     // Acquire the LVGL lock before touching any LVGL object
     ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
 
-    // Construct the label and delete old objects if it exists
-    lv_obj_t *screen = lv_screen_active();
-    if (label != NULL)
-    {
-        lv_obj_delete(label);
-    }
-    if (image != NULL)
-    {
-        lv_obj_delete(image);
-    }
-    label = lv_label_create(screen);
-    ESP_ERROR_CHECK(label != NULL ? ESP_OK : ESP_FAIL);
+    // Update the label, show, and re-center it
     lv_label_set_text(label, text);
-
-    // Construct style
-    static lv_style_t label_style;
-    lv_style_init(&label_style);
-    lv_style_set_text_font(&label_style, &lv_font_montserrat_14);
-    lv_style_set_text_color(&label_style, lv_color_make(255, 255, 255));
-    lv_style_set_bg_opa(&label_style, LV_OPA_TRANSP);
-    lv_obj_add_style(label, &label_style, LV_PART_MAIN);
-
-    // Center the label on the screen
+    lv_obj_remove_flag(label, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(image, LV_OBJ_FLAG_HIDDEN);
     lv_obj_center(label);
 
     // Release the lock so the LVGL task can render the frame
@@ -263,29 +264,16 @@ void lcd_display_show_jpeg(const uint8_t *jpeg_buffer, uint32_t jpeg_size)
     jpeg_decode_picture_info_t jpeg_info;
     ESP_ERROR_CHECK(jpeg_decoder_get_info(jpeg_buffer, jpeg_size, &jpeg_info));
 
-    // Decode into rgb_buf using hardware
+    // Acquire the LVGL lock before touching any LVGL object
+    ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
+
+    // Decode into rgb_buf using hardware after LVGL lock to prevent race conditions with LVGL rendering
     jpeg_decode_cfg_t decode_config = {
         .output_format = JPEG_DECODE_OUT_FORMAT_RGB565,
         .rgb_order = JPEG_DEC_RGB_ELEMENT_ORDER_RGB,
     };
     uint32_t data_size = 0;
     ESP_ERROR_CHECK(jpeg_decoder_process(decoder_handle, &decode_config, jpeg_buffer, jpeg_size, decoder_buffer, JPEG_DECODE_BUFFER_SIZE, &data_size));
-
-    // Acquire the LVGL lock before touching any LVGL object
-    ESP_ERROR_CHECK(lvgl_port_lock(0) ? ESP_OK : ESP_FAIL);
-
-    // Construct the image and delete old objects if it exists
-    lv_obj_t *screen = lv_screen_active();
-    if (label != NULL)
-    {
-        lv_obj_delete(label);
-    }
-    if (image != NULL)
-    {
-        lv_obj_delete(image);
-    }
-    image = lv_image_create(screen);
-    ESP_ERROR_CHECK(image != NULL ? ESP_OK : ESP_FAIL);
 
     // Construct image descriptor
     static lv_image_dsc_t jpeg_descriptor;
@@ -297,13 +285,15 @@ void lcd_display_show_jpeg(const uint8_t *jpeg_buffer, uint32_t jpeg_size)
     jpeg_descriptor.header.stride = jpeg_info.width * 2;
     jpeg_descriptor.data_size = data_size;
     jpeg_descriptor.data = decoder_buffer;
+
+    // Update the label, show, and re-center it
     lv_image_set_src(image, &jpeg_descriptor);
+    lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(image, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_center(image);
 
     // Force redraw even if the image pointer didn't change
     lv_obj_invalidate(image);
-
-    // Center the image on the screen
-    lv_obj_center(image);
 
     // Release the lock so the LVGL task can render the frame
     lvgl_port_unlock();
