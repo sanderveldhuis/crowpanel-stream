@@ -29,9 +29,11 @@
  * in whole or in part.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "esp_cache.h"
 #include "esp_err.h"
 #include "esp_event_base.h"
@@ -40,6 +42,7 @@
 #include "esp_websocket_client.h"
 #include "freertos/projdefs.h"
 #include "lcd_display.h"
+#include "sdkconfig.h"
 #include "websocket.h"
 
 #define MAX_JPEG_SIZE (512 * 1024)
@@ -75,36 +78,34 @@ void websocket_init(void)
 
 void websocket_start(void)
 {
-    if (started)
+    if (!started)
     {
-        return;
+        // Only start when not yet started
+        lcd_display_show_text("Starting WebSocket");
+        ESP_ERROR_CHECK(esp_websocket_client_start(client_handle));
+        started = true;
+
+        ESP_LOGI(TAG, "WebSocket started");
     }
-
-    // Only start when not yet started
-    lcd_display_show_text("Starting WebSocket");
-    ESP_ERROR_CHECK(esp_websocket_client_start(client_handle));
-    started = true;
-
-    ESP_LOGI(TAG, "WebSocket started");
 }
 
 void websocket_stop(void)
 {
-    if (!started)
-    {
-        return;
-    }
-
     // Only stop when not yet stopped
-    ESP_ERROR_CHECK(esp_websocket_client_stop(client_handle));
-    started = false;
+    if (started)
+    {
+        ESP_ERROR_CHECK(esp_websocket_client_stop(client_handle));
+        started = false;
 
-    ESP_LOGI(TAG, "WebSocket stopped");
+        ESP_LOGI(TAG, "WebSocket stopped");
+    }
 }
 
 void websocket_send(const char *message, int length)
 {
     static uint8_t fail_count = 0;
+
+    // Only send when WebSocket is started and connected
     if (started && client_handle != NULL && esp_websocket_client_is_connected(client_handle))
     {
         int result = esp_websocket_client_send_text(client_handle, message, length, pdMS_TO_TICKS(500));
@@ -129,13 +130,13 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
 {
     // Connection variables
     static int retry_count = 0;
-    static char buf[64];
+    static char buffer[34];
     // Reception variables
     static bool rx_active = false;
-    static bool rx_overflow = false;
     static size_t rx_length = 0;
     static uint8_t *rx_buffer = NULL;
-    static uint32_t rx_offset = 0;
+    static uint32_t rx_buffer_offset = 0;
+
     // Unused parameters
     (void)handler_args;
     (void)event_base;
@@ -161,63 +162,70 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
     case WEBSOCKET_EVENT_CLOSED:
     case WEBSOCKET_EVENT_DISCONNECTED:
     {
-        ESP_LOGI(TAG, "Connecting WebSocket (%d)", retry_count);
-        snprintf(buf, 64, "Connecting WebSocket (%d)", retry_count);
-        lcd_display_show_text(buf);
+        snprintf(buffer, 34, "Connecting WebSocket (%d)", retry_count);
+        ESP_LOGI(TAG, "%s", buffer);
+        lcd_display_show_text(buffer);
         retry_count++;
         break;
     }
     case WEBSOCKET_EVENT_DATA:
     {
         esp_websocket_event_data_t *data = (esp_websocket_event_data_t *)event_data;
-        bool new_message = data->op_code == 0x02 && data->payload_offset == 0;
-        bool continuation = data->op_code == 0x00 && rx_active;
 
-        // Ignore text messages, ping/pong, and close frames
-        if (!(data->op_code == 0x02 || continuation))
+        // Only handle binary frames and continuation frames
+        if (data->op_code != 0x02 && !(data->op_code == 0x00 && rx_active))
         {
             break;
         }
         // Start of a new message reception
-        if (new_message)
+        if (data->op_code == 0x02 && data->payload_offset == 0)
         {
             rx_active = true;
-            rx_overflow = false;
             rx_length = 0;
         }
-        // Stop processing if no active reception is ongoing
+
+        // Check for active reception
         if (!rx_active)
         {
             break;
         }
-        if (rx_length + data->data_len <= MAX_JPEG_SIZE)
+        // Check if one or more messages are lost
+        if (data->payload_offset != rx_length)
         {
-            memcpy(&rx_buffer[rx_offset + rx_length], data->data_ptr, data->data_len);
-            rx_length += data->data_len;
+            ESP_LOGE(TAG, "Lost %d frames during reception", (data->payload_offset - rx_length));
+            rx_active = false;
+            break;
         }
-        else
+        // Check if one or more bytes are lost
+        if (data->fin && (rx_length + data->data_len) < data->payload_len)
         {
-            rx_overflow = true;
+            ESP_LOGE(TAG, "Lost %d bytes during reception", data->payload_len - (rx_length + data->data_len));
+            rx_active = false;
+            break;
+        }
+        // Check for buffer overflow
+        if ((rx_length + data->data_len) > MAX_JPEG_SIZE)
+        {
+            ESP_LOGE(TAG, "Frame %d bytes larger than buffer", ((rx_length + data->data_len) - MAX_JPEG_SIZE));
+            rx_active = false;
+            break;
         }
 
-        // Handle frame completion
-        bool frame_complete = (data->payload_offset + data->data_len >= data->payload_len) && data->fin;
-        if (frame_complete)
+        // Copy message into the reception buffer
+        memcpy(&rx_buffer[rx_buffer_offset + rx_length], data->data_ptr, data->data_len);
+        rx_length += data->data_len;
+
+        // Handle complete message
+        if (data->fin)
         {
             rx_active = false;
-            if (rx_overflow)
-            {
-                ESP_LOGE(TAG, "Frame of %d bytes larger than %d", data->payload_len, MAX_JPEG_SIZE);
-            }
-            else
-            {
-                // Write the frame back to PSRAM from this core: the JPEG decoder reads it by DMA, and
-                // dirty lines in this core's cache are not flushed by the render task on the other core.
-                esp_cache_msync(&rx_buffer[rx_offset], rx_length, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-                uint32_t jpeg_offset = rx_offset;
-                rx_offset = rx_offset == 0 ? MAX_JPEG_SIZE : 0;
-                lcd_display_show_jpeg(&rx_buffer[jpeg_offset], rx_length);
-            }
+
+            // Write the frame back to PSRAM from this core: the JPEG decoder reads it by DMA, and
+            // dirty lines in this core's cache are not flushed by the render task on the other core.
+            esp_cache_msync(&rx_buffer[rx_buffer_offset], rx_length, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+            uint32_t jpeg_offset = rx_buffer_offset;
+            rx_buffer_offset = rx_buffer_offset == 0 ? MAX_JPEG_SIZE : 0;
+            lcd_display_show_jpeg(&rx_buffer[jpeg_offset], rx_length);
         }
         break;
     }
