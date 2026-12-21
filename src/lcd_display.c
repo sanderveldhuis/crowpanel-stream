@@ -30,6 +30,7 @@
  */
 
 #include <stddef.h>
+#include <string.h>
 #include "driver/gpio.h"
 #include "driver/jpeg_decode.h"
 #include "driver/jpeg_types.h"
@@ -43,16 +44,15 @@
 #include "esp_ldo_regulator.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
+#include "esp_lvgl_port_disp.h"
 #include "hal/gpio_types.h"
 #include "hal/ledc_types.h"
 #include "lcd_display.h"
 #include "lvgl.h"
 #include "soc/clk_tree_defs.h"
+#include "soc/gpio_num.h"
 
-#define LCD_DISPLAY_BACKLIGHT_PIN 31             // LCD display backlight pin
 #define JPEG_DECODE_BUFFER_SIZE (1024 * 608 * 2) // 1024x600 rounded up to a 16-line MCU (YUV420) with 2 bytes per pixel
-
-static const char *TAG = "LCD_DISPLAY";
 
 static esp_ldo_channel_handle_t ldo_3_handle = NULL;
 static esp_ldo_channel_handle_t ldo_4_handle = NULL;
@@ -64,6 +64,8 @@ static jpeg_decoder_handle_t decoder_handle = NULL;
 static uint8_t *decoder_buffer = NULL;
 static lv_obj_t *label = NULL;
 static lv_obj_t *image = NULL;
+
+static const char *TAG = "LCD_DISPLAY";
 
 void lcd_display_init(void)
 {
@@ -83,7 +85,7 @@ void lcd_display_init(void)
 
     // Backlight initialization
     gpio_config_t gpio_cofig = {
-        .pin_bit_mask = (1ULL << LCD_DISPLAY_BACKLIGHT_PIN),
+        .pin_bit_mask = (1ULL << GPIO_NUM_31),
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = false,
         .pull_down_en = false,
@@ -99,7 +101,7 @@ void lcd_display_init(void)
     };
     ESP_ERROR_CHECK(ledc_timer_config(&timer_config));
     ledc_channel_config_t channel_config = {
-        .gpio_num = LCD_DISPLAY_BACKLIGHT_PIN,
+        .gpio_num = GPIO_NUM_31,
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel = LEDC_CHANNEL_0,
         .intr_type = LEDC_INTR_DISABLE,
@@ -186,7 +188,7 @@ void lcd_display_init(void)
 
     // Set background and opacity
     lv_obj_t *screen = lv_screen_active();
-    lv_obj_set_style_bg_color(screen, lv_color_make(0x00, 0x00, 0x00), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(screen, lv_color_make(0, 0, 0), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
 
     // Release the lock so the LVGL task can render the background
@@ -244,7 +246,7 @@ void lcd_display_show_text(const char *text)
     static lv_style_t label_style;
     lv_style_init(&label_style);
     lv_style_set_text_font(&label_style, &lv_font_montserrat_14);
-    lv_style_set_text_color(&label_style, lv_color_make(0xFF, 0xFF, 0xFF));
+    lv_style_set_text_color(&label_style, lv_color_make(255, 255, 255));
     lv_style_set_bg_opa(&label_style, LV_OPA_TRANSP);
     lv_obj_add_style(label, &label_style, LV_PART_MAIN);
 
