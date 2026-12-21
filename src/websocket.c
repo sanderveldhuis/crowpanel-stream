@@ -189,20 +189,6 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
         {
             break;
         }
-        // Check if one or more messages are lost
-        if (data->payload_offset != rx_length)
-        {
-            ESP_LOGE(TAG, "Lost %d frames during reception", (data->payload_offset - rx_length));
-            rx_active = false;
-            break;
-        }
-        // Check if one or more bytes are lost
-        if (data->fin && (rx_length + data->data_len) < data->payload_len)
-        {
-            ESP_LOGE(TAG, "Lost %d bytes during reception", data->payload_len - (rx_length + data->data_len));
-            rx_active = false;
-            break;
-        }
         // Check for buffer overflow
         if ((rx_length + data->data_len) > MAX_JPEG_SIZE)
         {
@@ -216,16 +202,25 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
         rx_length += data->data_len;
 
         // Handle complete message
-        if (data->fin)
+        if (data->fin && (data->payload_offset + data->data_len >= data->payload_len))
         {
             rx_active = false;
 
-            // Write the frame back to PSRAM from this core: the JPEG decoder reads it by DMA, and
-            // dirty lines in this core's cache are not flushed by the render task on the other core.
-            esp_cache_msync(&rx_buffer[rx_buffer_offset], rx_length, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-            uint32_t jpeg_offset = rx_buffer_offset;
-            rx_buffer_offset = rx_buffer_offset == 0 ? MAX_JPEG_SIZE : 0;
-            lcd_display_show_jpeg(&rx_buffer[jpeg_offset], rx_length);
+            // Check if the message is a JPEG frame based on the SOI marker
+            if (rx_buffer[rx_buffer_offset] == 0xFF && rx_buffer[rx_buffer_offset + 1] == 0xD8)
+            {
+                // Write the frame back to PSRAM from this core: the JPEG decoder reads it by DMA, and
+                // dirty lines in this core's cache are not flushed by the render task on the other core.
+                esp_cache_msync(&rx_buffer[rx_buffer_offset], rx_length, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+                uint32_t jpeg_offset = rx_buffer_offset;
+                rx_buffer_offset = rx_buffer_offset == 0 ? MAX_JPEG_SIZE : 0;
+                lcd_display_show_jpeg(&rx_buffer[jpeg_offset], rx_length);
+            }
+            // Unknown message
+            else
+            {
+                ESP_LOGE(TAG, "Message %d unknown", rx_buffer[rx_buffer_offset]);
+            }
         }
         break;
     }
