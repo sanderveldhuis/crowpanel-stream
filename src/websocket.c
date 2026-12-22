@@ -243,6 +243,8 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
                     int brightness = 0;
                     if (json_obj_get_int(&json_context, "brightness", &brightness) == OS_SUCCESS)
                     {
+                        ESP_LOGI(TAG, "Received configuration with brightness %d%%", brightness);
+
                         // Send acknowledgment message
                         int length = snprintf(buffer, 34, "{\"type\":\"%s\",\"ack\":1}", type);
                         websocket_send(buffer, length);
