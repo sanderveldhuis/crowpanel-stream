@@ -41,6 +41,7 @@
 #include "esp_log.h"
 #include "esp_websocket_client.h"
 #include "freertos/projdefs.h"
+#include "json_parser.h"
 #include "lcd_display.h"
 #include "sdkconfig.h"
 #include "websocket.h"
@@ -155,7 +156,7 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
     case WEBSOCKET_EVENT_CONNECTED:
     {
         ESP_LOGI(TAG, "WebSocket connected");
-        lcd_display_show_text("WebSocket connected");
+        lcd_display_show_text("Waiting for configuration");
         retry_count = 0;
         break;
     }
@@ -216,7 +217,52 @@ static void _websocket_event_handler(void *handler_args, esp_event_base_t event_
                 rx_buffer_offset = rx_buffer_offset == 0 ? MAX_JPEG_SIZE : 0;
                 lcd_display_show_jpeg(&rx_buffer[jpeg_offset], rx_length);
             }
-            // Unknown message
+            // '{' character assuming to be a JSON message
+            else if (rx_buffer[rx_buffer_offset] == 0x7B)
+            {
+                // Parse the JSON message
+                jparse_ctx_t json_context;
+                if (json_parse_start(&json_context, &rx_buffer[rx_buffer_offset], rx_length) != OS_SUCCESS)
+                {
+                    ESP_LOGE(TAG, "Message not valid JSON format");
+                    break;
+                }
+                // Get the message type
+                char type[16] = {0};
+                if (json_obj_get_string(&json_context, "type", type, sizeof(type)) != OS_SUCCESS)
+                {
+                    ESP_LOGE(TAG, "Message not valid type field");
+                    json_parse_end(&json_context);
+                    break;
+                }
+
+                // Handle configuration message
+                if (strcmp(type, "config") == 0)
+                {
+                    // Get the configuration parameters
+                    int brightness = 0;
+                    if (json_obj_get_int(&json_context, "brightness", &brightness) == OS_SUCCESS)
+                    {
+                        // Send acknowledgment message
+                        int length = snprintf(buffer, 34, "{\"type\":\"%s\",\"ack\":1}", type);
+                        websocket_send(buffer, length);
+
+                        // Update display
+                        lcd_display_set_backlight(brightness);
+                    }
+                    else
+                    {
+                        ESP_LOGE(TAG, "Message type %s not valid brightness field", type);
+                    }
+                }
+                else
+                {
+                    ESP_LOGE(TAG, "Message type %s unknown", type);
+                }
+
+                // Cleanup
+                json_parse_end(&json_context);
+            }
             else
             {
                 ESP_LOGE(TAG, "Message %d unknown", rx_buffer[rx_buffer_offset]);
